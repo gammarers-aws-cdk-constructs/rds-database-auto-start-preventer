@@ -1,6 +1,6 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
-exports[`Stack Default should match snapshot 1`] = `
+exports[`Default should match snapshot 1`] = `
 {
   "Mappings": {
     "ParamsandsecretslayerMap": {
@@ -519,7 +519,7 @@ exports[`Stack Default should match snapshot 1`] = `
 }
 `;
 
-exports[`Stack Disable should match snapshot 1`] = `
+exports[`Disable should match snapshot 1`] = `
 {
   "Mappings": {
     "ParamsandsecretslayerMap": {
