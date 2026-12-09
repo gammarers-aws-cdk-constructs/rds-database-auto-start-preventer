@@ -19,6 +19,7 @@ const project = new ProjenCdkConstructLibrary({
     '@aws/durable-execution-sdk-js-testing@^1.3.2',
     '@aws-sdk/client-rds@^3.1063.0',
     '@slack/web-api@^6.13.0',
+    '@smithy/node-http-handler@^4.14.2',
     '@types/aws-lambda@^8.10.162',
     'aws-lambda-secret-fetcher@^0.10.0',
     'aws-sdk-client-mock@^4.1.0',

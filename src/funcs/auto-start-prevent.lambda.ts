@@ -7,6 +7,7 @@ import {
   StopDBClusterCommand,
 } from '@aws-sdk/client-rds';
 import { WebClient } from '@slack/web-api';
+import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { secretFetcher } from 'aws-lambda-secret-fetcher';
 import { StrictEnvResolver, StrictEnvType } from 'strict-env-resolver';
 import {
@@ -33,8 +34,19 @@ import {
 } from './core/auto-start-prevent.predicates';
 import { AUTO_START_PREVENT_FAILED_LOG_TERM } from '../settings/consts';
 
+/** TCP connect timeout for one RDS API call. A hung connect must not occupy the invocation. */
+const RDS_CONNECTION_TIMEOUT_MS = 5_000;
+
+/** Timeout for one RDS `send()`, including the response body. */
+const RDS_REQUEST_TIMEOUT_MS = 30_000;
+
 /** Shared RDS client for describe and stop API calls. */
-const rdsClient = new RDSClient({});
+const rdsClient = new RDSClient({
+  requestHandler: new NodeHttpHandler({
+    connectionTimeout: RDS_CONNECTION_TIMEOUT_MS,
+    requestTimeout: RDS_REQUEST_TIMEOUT_MS,
+  }),
+});
 
 /**
  * Per-request timeout for Slack API calls.

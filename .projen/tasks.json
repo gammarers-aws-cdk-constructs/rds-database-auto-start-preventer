@@ -432,6 +432,7 @@
             "@aws/durable-execution-sdk-js",
             "@gammarers/projen-projects",
             "@slack/web-api",
+            "@smithy/node-http-handler",
             "@stylistic/eslint-plugin",
             "@types/aws-lambda",
             "@types/jest",
