@@ -22,9 +22,9 @@ CDK construct library that stops RDS DB instances and clusters after they are au
 ## How it works
 
 1. EventBridge invokes the Durable Lambda with the RDS auto-start event and tag filter parameters (`tagKey`, `tagValues`).
-2. The handler waits **1 minute**, then calls DescribeDB* until the resource leaves transitional statuses. While the status stays transitional (or stopping after StopDB*), it waits up to **5 minutes** between describes.
+2. The handler waits **1 minute**, then calls DescribeDB* until the status is `available`, `stopped`, or a terminal status that will not become either by waiting (for example `failed`, `storage-full`, or `incompatible-parameters`). Statuses such as `upgrading`, `rebooting`, `maintenance`, and `storage-optimization` stay in this wait. While the status is still in that wait, the handler waits up to **5 minutes** between describes.
 3. If the resource tag does not match, the handler exits as a **no-op** (no StopDB*, no Slack).
-4. If the resource is `available` and tags match, the handler calls StopDB* and waits until `stopped` (again using up to 5-minute intervals while transitional).
+4. If the resource is `available` and tags match, the handler calls StopDB* and waits until `stopped` (again using up to 5-minute intervals while the status is not `stopped` and not terminal). If the status returns to `available` after StopDB*, the execution fails.
 5. If the resource is already `stopped` (for example, stopped by another process), the handler exits without calling StopDB* and without posting to Slack.
 6. When `slackSecretName` is set, Slack is notified only when StopDB* was invoked by this invocation and the resource reached `stopped`. When it is omitted, the handler does not post to Slack.
 7. If the execution fails (invalid input or Slack secret, unexpected RDS status, stop not reaching `stopped`, or Slack post failure), the handler logs `AutoStartPreventFailed` with the DB identifier and error message, and the durable execution ends as failed. With `failureDetection.enabled`, this log raises a CloudWatch alarm.
@@ -34,7 +34,7 @@ Timing defaults (not configurable via props today):
 | Setting | Value |
 |---------|-------|
 | Initial wait before the first describe | 1 minute |
-| Wait between describes while status is transitional / stopping | up to 5 minutes |
+| Wait between describes while the status is not yet `available`, `stopped`, or terminal | up to 5 minutes |
 | Lambda invocation `timeout` | 3 minutes |
 | Durable `executionTimeout` | 2 hours |
 | Durable history `retentionPeriod` | 1 day |

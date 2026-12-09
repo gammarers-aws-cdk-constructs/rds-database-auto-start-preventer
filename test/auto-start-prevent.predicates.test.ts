@@ -6,14 +6,14 @@ import {
   isDbClusterAutoStart,
   isDbInstanceAutoStart,
   isSlackSecret,
-  isTransitionalStatus,
   matchTag,
   normalizeInput,
   parseRdsSourceArn,
   RdsAutoStartDetail,
   resolveResourceKind,
+  shouldWaitForStatus,
   tagMismatchNoOp,
-  TRANSITIONAL_STATUSES,
+  UNSTOPPABLE_STATUSES,
   waitStrategyUntilStable,
   waitStrategyUntilStopped,
 } from '../src/funcs/core/auto-start-prevent.predicates';
@@ -153,19 +153,54 @@ describe('auto-start-prevent.predicates', () => {
     });
   });
 
-  describe('isTransitionalStatus / waitStrategyUntilStable', () => {
-    it.each([...TRANSITIONAL_STATUSES])('treats %s as transitional', (status) => {
-      expect(isTransitionalStatus(status)).toBe(true);
+  describe('shouldWaitForStatus / waitStrategyUntilStable', () => {
+    const waitingStatuses = [
+      'starting',
+      'configuring-enhanced-monitoring',
+      'backing-up',
+      'modifying',
+      'stopping',
+      'upgrading',
+      'rebooting',
+      'maintenance',
+      'storage-optimization',
+      'configuring-log-exports',
+      'renaming',
+      'resetting-master-credentials',
+    ];
+
+    it('lists statuses that will not become available or stopped', () => {
+      expect([...UNSTOPPABLE_STATUSES]).toEqual([
+        'unknown',
+        'deleting',
+        'failed',
+        'inaccessible-encryption-credentials',
+        'incompatible-create',
+        'incompatible-credentials',
+        'incompatible-network',
+        'incompatible-option-group',
+        'incompatible-parameters',
+        'incompatible-restore',
+        'insufficient-capacity',
+        'restore-error',
+        'storage-full',
+        'cloning-failed',
+        'migration-failed',
+      ]);
+    });
+
+    it.each(waitingStatuses)('keeps waiting for %s', (status) => {
+      expect(shouldWaitForStatus(status)).toBe(true);
       expect(waitStrategyUntilStable({ status, identifier: 'db' })).toEqual({
         shouldContinue: true,
         delay: { minutes: 5 },
       });
     });
 
-    it.each(['available', 'stopped', 'storage-optimization', 'unknown'])(
+    it.each(['available', 'stopped', ...UNSTOPPABLE_STATUSES])(
       'stops waiting for %s',
       (status) => {
-        expect(isTransitionalStatus(status)).toBe(false);
+        expect(shouldWaitForStatus(status)).toBe(false);
         expect(waitStrategyUntilStable({ status, identifier: 'db' })).toEqual({
           shouldContinue: false,
         });
@@ -180,14 +215,25 @@ describe('auto-start-prevent.predicates', () => {
       });
     });
 
-    it.each(['stopping', 'modifying', 'starting'])('continues while %s', (status) => {
+    it.each([
+      'stopping',
+      'modifying',
+      'starting',
+      'upgrading',
+      'rebooting',
+      'maintenance',
+      'storage-optimization',
+      'configuring-log-exports',
+      'renaming',
+      'resetting-master-credentials',
+    ])('continues while %s', (status) => {
       expect(waitStrategyUntilStopped({ status, identifier: 'db' })).toEqual({
         shouldContinue: true,
         delay: { minutes: 5 },
       });
     });
 
-    it.each(['available', 'failed', 'unknown'])('throws on unexpected %s', (status) => {
+    it.each(['available', 'failed', 'unknown', 'storage-full', 'deleting'])('throws on unexpected %s', (status) => {
       expect(() => waitStrategyUntilStopped({ status, identifier: 'db' })).toThrow(
         `Unexpected status while waiting for stop: ${status}`,
       );

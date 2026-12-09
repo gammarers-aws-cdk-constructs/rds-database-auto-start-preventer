@@ -121,29 +121,52 @@ export const DB_STATUS = {
   UNKNOWN: 'unknown',
 } as const;
 
-/** Minutes between describe calls while a status is transitional or stopping. */
+/** Minutes between describe calls while the status can still change. */
 export const WAIT_INTERVAL_MINUTES = 5;
 
 /**
- * RDS statuses that indicate an in-progress transition.
- * The handler waits {@link WAIT_INTERVAL_MINUTES} minutes while the resource remains in one of these states.
+ * Statuses that will not become `available` or `stopped` by waiting.
+ * `unknown` is the handler fallback when DescribeDB* returns no resource.
  */
-export const TRANSITIONAL_STATUSES = new Set([
-  'starting',
-  'configuring-enhanced-monitoring',
-  'backing-up',
-  'modifying',
-  'stopping',
-]);
+export const UNSTOPPABLE_STATUSES = Object.freeze([
+  DB_STATUS.UNKNOWN,
+  'deleting',
+  'failed',
+  'inaccessible-encryption-credentials',
+  'incompatible-create',
+  'incompatible-credentials',
+  'incompatible-network',
+  'incompatible-option-group',
+  'incompatible-parameters',
+  'incompatible-restore',
+  'insufficient-capacity',
+  'restore-error',
+  'storage-full',
+  'cloning-failed',
+  'migration-failed',
+] as const);
+
+const UNSTOPPABLE_STATUS_SET = new Set<string>(UNSTOPPABLE_STATUSES);
 
 /**
- * Returns true when the status is transitional and waiting should continue.
+ * Returns true when the handler should describe again before it stops or gives up.
+ *
+ * Auto-start often applies pending maintenance (`upgrading`, `rebooting`, `maintenance`,
+ * `storage-optimization`, and others) before the resource is `available`. Those statuses,
+ * and any other status that is not a stop decision or {@link UNSTOPPABLE_STATUSES}, keep waiting.
  *
  * @param status - Current DB instance or cluster status.
- * @returns Whether the status is transitional.
+ * @returns Whether another describe should run after {@link WAIT_INTERVAL_MINUTES}.
  */
-export const isTransitionalStatus = (status: string): boolean =>
-  TRANSITIONAL_STATUSES.has(status);
+export const shouldWaitForStatus = (status: string): boolean => {
+  if (status === DB_STATUS.AVAILABLE) {
+    return false;
+  }
+  if (status === DB_STATUS.STOPPED) {
+    return false;
+  }
+  return !UNSTOPPABLE_STATUS_SET.has(status);
+};
 
 /**
  * Type guard for Slack credentials returned by `secretFetcher.getSecretValue`.
@@ -272,13 +295,13 @@ export const resolveResourceKind = (
 };
 
 /**
- * Wait strategy while describing until the resource leaves transitional statuses.
+ * Wait strategy while describing until the status is `available`, `stopped`, or unstoppable.
  *
  * @param state - Latest wait state.
- * @returns Continue at {@link WAIT_INTERVAL_MINUTES} while transitional; otherwise stop.
+ * @returns Continue at {@link WAIT_INTERVAL_MINUTES} while {@link shouldWaitForStatus} is true; otherwise stop.
  */
 export const waitStrategyUntilStable = (state: WaitState): WaitStrategyResult => {
-  if (isTransitionalStatus(state.status)) {
+  if (shouldWaitForStatus(state.status)) {
     return { shouldContinue: true, delay: { minutes: WAIT_INTERVAL_MINUTES } };
   }
   return { shouldContinue: false };
@@ -288,14 +311,14 @@ export const waitStrategyUntilStable = (state: WaitState): WaitStrategyResult =>
  * Wait strategy after StopDB* until the resource reaches `stopped`.
  *
  * @param state - Latest wait state.
- * @returns Stop when `stopped`; continue at {@link WAIT_INTERVAL_MINUTES} while transitional.
- * @throws When the status is neither stopped nor transitional.
+ * @returns Stop when `stopped`; continue at {@link WAIT_INTERVAL_MINUTES} while the status can still change.
+ * @throws When the status is `available` or {@link UNSTOPPABLE_STATUSES}, because the stop did not reach `stopped`.
  */
 export const waitStrategyUntilStopped = (state: WaitState): WaitStrategyResult => {
   if (state.status === DB_STATUS.STOPPED) {
     return { shouldContinue: false };
   }
-  if (isTransitionalStatus(state.status)) {
+  if (shouldWaitForStatus(state.status)) {
     return { shouldContinue: true, delay: { minutes: WAIT_INTERVAL_MINUTES } };
   }
   throw new Error(`Unexpected status while waiting for stop: ${state.status}`);
@@ -312,7 +335,7 @@ export type AfterTagMatchDecision =
 /**
  * Decides the next action when tags matched and StopDB* has not been called yet.
  *
- * @param state - Status and identifier from the first describe after leaving transitional states.
+ * @param state - Status and identifier after waiting until the status is `available`, `stopped`, or unstoppable.
  * @returns Stop when `available`; no-op when already `stopped`; otherwise an error naming the
  * identifier and status, because StopDB* cannot be called from any other status.
  */

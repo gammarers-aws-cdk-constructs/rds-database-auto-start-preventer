@@ -263,6 +263,62 @@ describe('auto-start-prevent handler', () => {
     expect(postMessageMock).toHaveBeenCalledTimes(1);
   });
 
+  it('waits through upgrading and stops once the instance is available', async () => {
+    rdsMock
+      .on(DescribeDBInstancesCommand)
+      .resolvesOnce({
+        DBInstances: [
+          {
+            DBInstanceIdentifier: 'demo-db',
+            DBInstanceStatus: 'upgrading',
+            TagList: [{ Key: 'AutoStartPrevent', Value: 'YES' }],
+          },
+        ],
+      })
+      .resolvesOnce({
+        DBInstances: [
+          {
+            DBInstanceIdentifier: 'demo-db',
+            DBInstanceStatus: 'available',
+            TagList: [{ Key: 'AutoStartPrevent', Value: 'YES' }],
+          },
+        ],
+      })
+      .resolvesOnce({
+        DBInstances: [
+          {
+            DBInstanceIdentifier: 'demo-db',
+            DBInstanceStatus: 'stopping',
+          },
+        ],
+      })
+      .resolves({
+        DBInstances: [
+          {
+            DBInstanceIdentifier: 'demo-db',
+            DBInstanceStatus: 'stopped',
+          },
+        ],
+      });
+    rdsMock.on(StopDBInstanceCommand).resolves({});
+
+    const { execution } = await runHandler(instanceInput);
+
+    expect(execution.getStatus()).toBe('SUCCEEDED');
+    expect(execution.getResult()).toEqual({
+      action: 'stopped',
+      finalStatus: 'stopped',
+      account: '123456789012',
+      region: 'ap-northeast-1',
+      identifier: 'demo-db',
+    });
+    expect(rdsMock).toHaveReceivedCommandTimes(StopDBInstanceCommand, 1);
+    expect(rdsMock).toHaveReceivedCommandWith(StopDBInstanceCommand, {
+      DBInstanceIdentifier: 'demo-db',
+    });
+    expect(postMessageMock).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the Slack secret and Slack response out of the durable execution history', async () => {
     mockInstanceStopFlow();
 
