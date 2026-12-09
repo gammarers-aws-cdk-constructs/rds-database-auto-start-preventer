@@ -90,7 +90,7 @@ exports[`Default should match snapshot 1`] = `
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "00a37566abaad0ad29673d1c0a1013a9098e0599aeb933ed63f84ac5d44cf216.zip",
+          "S3Key": "e0db8de1001d4437713dd10c704e137409f959fc11856e18adbcf2c5703bd7f5.zip",
         },
         "Description": "A function to prevent the RDS Database or Cluster from starting automatically.",
         "DurableConfig": {
@@ -151,7 +151,7 @@ exports[`Default should match snapshot 1`] = `
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB0507ddda10e8877c28fd444a9a096a6018",
+            "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB053a26ce5fa820a74fa59b00f531096af1",
             "Version",
           ],
         },
@@ -159,7 +159,7 @@ exports[`Default should match snapshot 1`] = `
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB0507ddda10e8877c28fd444a9a096a6018": {
+    "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB053a26ce5fa820a74fa59b00f531096af1": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -609,7 +609,7 @@ exports[`Disable should match snapshot 1`] = `
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "00a37566abaad0ad29673d1c0a1013a9098e0599aeb933ed63f84ac5d44cf216.zip",
+          "S3Key": "e0db8de1001d4437713dd10c704e137409f959fc11856e18adbcf2c5703bd7f5.zip",
         },
         "Description": "A function to prevent the RDS Database or Cluster from starting automatically.",
         "DurableConfig": {
@@ -670,7 +670,7 @@ exports[`Disable should match snapshot 1`] = `
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB0507ddda10e8877c28fd444a9a096a6018",
+            "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB053a26ce5fa820a74fa59b00f531096af1",
             "Version",
           ],
         },
@@ -678,7 +678,7 @@ exports[`Disable should match snapshot 1`] = `
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB0507ddda10e8877c28fd444a9a096a6018": {
+    "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB053a26ce5fa820a74fa59b00f531096af1": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },

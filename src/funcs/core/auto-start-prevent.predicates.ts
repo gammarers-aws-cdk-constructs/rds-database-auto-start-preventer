@@ -176,8 +176,9 @@ export const shouldWaitForStatus = (status: string): boolean => {
 /**
  * Type guard for Slack credentials returned by `secretFetcher.getSecretValue`.
  *
- * aws-lambda-secret-fetcher ^0.10 parses a string SecretString as JSON (already parsed values are
- * returned as-is) and falls back to the raw string on invalid JSON, so callers must validate shape.
+ * aws-lambda-secret-fetcher ^0.11 returns parsed JSON when `format` is `json` (an array, object,
+ * number, or boolean already placed in SecretString is returned as-is) and throws when the text
+ * is not JSON, so callers must validate the parsed shape.
  *
  * @param value - Value returned from the secret fetcher.
  * @returns Whether value is a SlackSecret with non-empty token and channel.

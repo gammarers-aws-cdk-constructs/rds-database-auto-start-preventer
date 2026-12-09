@@ -159,7 +159,9 @@ export const processAutoStartPrevent = async (
   // so the token and channel must not be returned from a step. Re-fetching on replay is read-only.
   let slackSecret: SlackSecret | undefined;
   if (slackSecretName.length > 0) {
-    const slackSecretValue = await secretFetcher.getSecretValue<SlackSecret>(slackSecretName);
+    const slackSecretValue = await secretFetcher.getSecretValue<SlackSecret>(slackSecretName, {
+      format: 'json',
+    });
     if (!isSlackSecret(slackSecretValue)) {
       throw new Error('Slack secret must be JSON with non-empty token and channel.');
     }

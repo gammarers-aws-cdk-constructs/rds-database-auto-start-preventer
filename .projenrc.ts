@@ -21,7 +21,7 @@ const project = new ProjenCdkConstructLibrary({
     '@slack/web-api@^6.13.0',
     '@smithy/node-http-handler@^4.14.2',
     '@types/aws-lambda@^8.10.162',
-    'aws-lambda-secret-fetcher@^0.10.0',
+    'aws-lambda-secret-fetcher@^0.11.1',
     'aws-sdk-client-mock@^4.1.0',
     'aws-sdk-client-mock-jest@^4.1.0',
     'strict-env-resolver@^0.9.0',

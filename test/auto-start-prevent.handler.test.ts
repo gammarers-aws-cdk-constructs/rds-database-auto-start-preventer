@@ -27,8 +27,8 @@ import { handler, rdsClient } from '../src/funcs/auto-start-prevent.lambda';
 
 const postMessageMock = jest.fn().mockResolvedValue({ ok: true, ts: '1700000000.000100' });
 const rdsMock = mockClient(RDSClient);
-const getSecretValueMock = secretFetcher.getSecretValue as jest.MockedFunction<
-  typeof secretFetcher.getSecretValue
+const getSecretValueMock = secretFetcher.getSecretValue as unknown as jest.MockedFunction<
+  (name: string, options: { format: 'json' }) => Promise<{ token: string; channel: string } | string>
 >;
 
 const instanceInput = {
@@ -397,7 +397,7 @@ describe('auto-start-prevent handler', () => {
     expect(history).not.toContain('xoxb-test-token');
     expect(history).not.toContain('C-TEST');
     expect(history).not.toContain('1700000000.000100');
-    expect(getSecretValueMock).toHaveBeenCalledWith('example/slack/secret');
+    expect(getSecretValueMock).toHaveBeenCalledWith('example/slack/secret', { format: 'json' });
   });
 
   it('runs the named durable operations in order', async () => {
@@ -480,7 +480,7 @@ describe('auto-start-prevent handler', () => {
   });
 
   it('fails when Slack secret shape is invalid', async () => {
-    getSecretValueMock.mockResolvedValue('not-json' as unknown as never);
+    getSecretValueMock.mockResolvedValue('not-json');
 
     const execution = await runHandler(instanceInput);
 

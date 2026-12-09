@@ -61,7 +61,7 @@
     },
     {
       "name": "aws-lambda-secret-fetcher",
-      "version": "^0.10.0",
+      "version": "^0.11.1",
       "type": "build"
     },
     {
