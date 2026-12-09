@@ -90,7 +90,7 @@ exports[`Default should match snapshot 1`] = `
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "a0e9966673d38f40b2f1281cb04dccfaf317cc3c2a692fe991d14be69a4eef13.zip",
+          "S3Key": "<ASSET_HASH>.zip",
         },
         "Description": "A function to prevent the RDS Database or Cluster from starting automatically.",
         "DurableConfig": {
@@ -609,7 +609,7 @@ exports[`Disable should match snapshot 1`] = `
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "a0e9966673d38f40b2f1281cb04dccfaf317cc3c2a692fe991d14be69a4eef13.zip",
+          "S3Key": "<ASSET_HASH>.zip",
         },
         "Description": "A function to prevent the RDS Database or Cluster from starting automatically.",
         "DurableConfig": {
