@@ -212,7 +212,7 @@ See [API.md](./API.md).
 - **Node.js** >= 20.0.0 (for your CDK app)
 - **AWS CDK** ^2.232.0
 - **constructs** ^10.5.1
-- **lambda-failure-detector** ^0.2.3 (peer dependency, used for `failureDetection`)
+- **lambda-failure-detector** ^0.4.2 (peer dependency, used for `failureDetection`)
 - **AWS Lambda** runtime Node.js 24.x with Durable Execution (deployed by the construct)
 
 ## Notes

@@ -11,11 +11,11 @@ import {
   ParamsAndSecretsVersions,
   SystemLogLevel,
 } from 'aws-cdk-lib/aws-lambda';
-import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
+import { FilterPattern, LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { type ITopic } from 'aws-cdk-lib/aws-sns';
 import { Construct } from 'constructs';
-import { createLambdaFailureDetector } from 'lambda-failure-detector';
+import { LambdaFailureDetector } from 'lambda-failure-detector';
 import { AutoStartPreventFunction } from './funcs/auto-start-prevent-function';
 import {
   AUTO_START_PREVENT_FAILED_LOG_TERM,
@@ -30,7 +30,7 @@ const EVENT_TARGET_RETRY_ATTEMPTS = 2;
 /** Log metric for a failed durable execution. */
 const AUTO_START_PREVENT_FAILED_FILTER = Object.freeze({
   id: 'AutoStartPreventFailed',
-  filterPattern: `"${AUTO_START_PREVENT_FAILED_LOG_TERM}"`,
+  filterPattern: FilterPattern.literal(`"${AUTO_START_PREVENT_FAILED_LOG_TERM}"`),
   metricNamespace: 'RDSDatabaseAutoStartPreventer',
   metricName: 'AutoStartPreventFailed',
 } as const);
@@ -260,12 +260,14 @@ export class RDSDatabaseAutoStartPreventer extends Construct {
       slackSecret.grantRead(autoStartPreventFunction);
     }
 
-    createLambdaFailureDetector(this, 'FailureDetection', {
-      failureDetection: props.failureDetection,
-      lambdaFunction: autoStartPreventFunction,
-      logGroup: autoStartPreventFunctionLogGroup,
-      logFilters: [...AUTO_START_PREVENT_LOG_FILTERS],
-    });
+    if (props.failureDetection?.enabled === true) {
+      new LambdaFailureDetector(this, 'FailureDetection', {
+        topic: props.failureDetection.alarmTopic,
+        lambdaFunction: autoStartPreventFunction,
+        logGroup: autoStartPreventFunctionLogGroup,
+        logFailureFilters: [...AUTO_START_PREVENT_LOG_FILTERS],
+      });
+    }
 
     // See: https://docs.aws.amazon.com/lambda/latest/dg/durable-getting-started-iac.html
     const autoStartPreventFunctionAlias = autoStartPreventFunction.addAlias('live');

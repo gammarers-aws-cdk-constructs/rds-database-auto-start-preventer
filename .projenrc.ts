@@ -11,7 +11,7 @@ const project = new ProjenCdkConstructLibrary({
     'rds',
   ],
   peerDeps: [
-    'lambda-failure-detector@^0.2.3',
+    'lambda-failure-detector@^0.4.2',
   ],
   devDeps: [
     '@gammarers/projen-projects@^0.5.10',
