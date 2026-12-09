@@ -16,6 +16,7 @@ import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { type ITopic } from 'aws-cdk-lib/aws-sns';
 import { Construct } from 'constructs';
 import { LambdaFailureDetector } from 'lambda-failure-detector';
+import { LambdaSaturationDetector } from 'lambda-saturation-detector';
 import { AutoStartPreventFunction } from './funcs/auto-start-prevent-function';
 import {
   AUTO_START_PREVENT_FAILED_LOG_TERM,
@@ -26,6 +27,17 @@ import {
 
 /** EventBridge retries when delivering an auto-start event to the Lambda alias. */
 const EVENT_TARGET_RETRY_ATTEMPTS = 2;
+
+/**
+ * Invocation timeout. Durable waits suspend the invocation, so this covers the API calls between waits.
+ */
+const AUTO_START_PREVENT_FUNCTION_TIMEOUT = Duration.minutes(3);
+
+/** p95 Duration alarm fires at this fraction of {@link AUTO_START_PREVENT_FUNCTION_TIMEOUT}. */
+const DURATION_P95_TIMEOUT_RATIO = 0.8;
+
+/** p99 Duration alarm fires at this fraction of {@link AUTO_START_PREVENT_FUNCTION_TIMEOUT}. */
+const DURATION_P99_TIMEOUT_RATIO = 0.9;
 
 /** Log metric for a failed durable execution. */
 const AUTO_START_PREVENT_FAILED_FILTER = Object.freeze({
@@ -87,6 +99,27 @@ export interface AutoStartPreventFailureDetectionProps {
 }
 
 /**
+ * Opt-in CloudWatch saturation detection for the auto-start prevent Lambda.
+ *
+ * When `enabled` is true, creates alarms when p95 and p99 Duration near the function timeout.
+ * No SNS topic is created; alarms notify `alarmTopic` only when it is set.
+ */
+export interface AutoStartPreventSaturationDetectionProps {
+  /**
+   * When true, creates saturation detection alarms.
+   *
+   * @default false when omitted
+   */
+  readonly enabled?: boolean;
+  /**
+   * SNS topic for alarm notifications.
+   *
+   * When omitted, alarms are created without SNS actions.
+   */
+  readonly alarmTopic?: ITopic;
+}
+
+/**
  * Props for the RDS database auto-start preventer construct.
  */
 export interface RDSDatabaseAutoStartPreventerProps {
@@ -102,6 +135,12 @@ export interface RDSDatabaseAutoStartPreventerProps {
    * @default no alarms
    */
   readonly failureDetection?: AutoStartPreventFailureDetectionProps;
+  /**
+   * CloudWatch saturation detection for the Lambda.
+   *
+   * @default no alarms
+   */
+  readonly saturationDetection?: AutoStartPreventSaturationDetectionProps;
 }
 
 /**
@@ -148,11 +187,13 @@ const validateProps = (props: RDSDatabaseAutoStartPreventerProps): void => {
  * when `aws:ResourceTag` matches {@link TargetResource} (no Resource Groups Tagging API).
  * CloudWatch failure alarms are created only when
  * {@link RDSDatabaseAutoStartPreventerProps.failureDetection} is enabled.
+ * Duration saturation alarms are created only when
+ * {@link RDSDatabaseAutoStartPreventerProps.saturationDetection} is enabled.
  */
 export class RDSDatabaseAutoStartPreventer extends Construct {
 
   /**
-   * Creates the Durable Lambda, EventBridge rules, IAM policies, and optional failure alarms.
+   * Creates the Durable Lambda, EventBridge rules, IAM policies, and optional failure and saturation alarms.
    *
    * The Lambda receives `{ event, params }` where `params` carries `tagKey` and `tagValues`
    * from {@link RDSDatabaseAutoStartPreventerProps.targetResource}. Tag filters are passed
@@ -160,7 +201,7 @@ export class RDSDatabaseAutoStartPreventer extends Construct {
    *
    * @param scope - Parent construct.
    * @param id - Construct id.
-   * @param props - Target resource (tag key/values), enable rule flag, and secrets.
+   * @param props - Target resource (tag key/values), enable rule flag, secrets, and optional detection.
    * @throws When tagKey or a tag value is blank, tagValues is empty, or slackSecretName is present but blank.
    */
   constructor(scope: Construct, id: string, props: RDSDatabaseAutoStartPreventerProps) {
@@ -184,8 +225,7 @@ export class RDSDatabaseAutoStartPreventer extends Construct {
     const autoStartPreventFunction = new AutoStartPreventFunction(this, 'AutoStartPreventFunction', {
       description: 'A function to prevent the RDS Database or Cluster from starting automatically.',
       architecture: Architecture.ARM_64,
-      // Durable waits suspend the invocation, so this only covers the API calls between waits.
-      timeout: Duration.minutes(3),
+      timeout: AUTO_START_PREVENT_FUNCTION_TIMEOUT,
       memorySize: 512,
       retryAttempts: 2,
       durableConfig: {
@@ -266,6 +306,17 @@ export class RDSDatabaseAutoStartPreventer extends Construct {
         lambdaFunction: autoStartPreventFunction,
         logGroup: autoStartPreventFunctionLogGroup,
         logFailureFilters: [...AUTO_START_PREVENT_LOG_FILTERS],
+      });
+    }
+    if (props.saturationDetection?.enabled === true) {
+      new LambdaSaturationDetector(this, 'SaturationDetection', {
+        alarmTopic: props.saturationDetection.alarmTopic,
+        lambdaFunction: autoStartPreventFunction,
+        durationNearTimeout: {
+          timeout: AUTO_START_PREVENT_FUNCTION_TIMEOUT,
+          p95Ratio: DURATION_P95_TIMEOUT_RATIO,
+          p99Ratio: DURATION_P99_TIMEOUT_RATIO,
+        },
       });
     }
 

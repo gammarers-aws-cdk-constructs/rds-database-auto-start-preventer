@@ -14,6 +14,8 @@ IAM grants account/region-scoped describe on `db` / `cluster` ARNs, and stop onl
 when `aws:ResourceTag` matches {@link TargetResource} (no Resource Groups Tagging API).
 CloudWatch failure alarms are created only when
 {@link RDSDatabaseAutoStartPreventerProps.failureDetection} is enabled.
+Duration saturation alarms are created only when
+{@link RDSDatabaseAutoStartPreventerProps.saturationDetection} is enabled.
 
 #### Initializers <a name="Initializers" id="rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventer.Initializer"></a>
 
@@ -27,7 +29,7 @@ new RDSDatabaseAutoStartPreventer(scope: Construct, id: string, props: RDSDataba
 | --- | --- | --- |
 | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventer.Initializer.parameter.scope">scope</a></code> | <code>constructs.Construct</code> | - Parent construct. |
 | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventer.Initializer.parameter.id">id</a></code> | <code>string</code> | - Construct id. |
-| <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventer.Initializer.parameter.props">props</a></code> | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventerProps">RDSDatabaseAutoStartPreventerProps</a></code> | - Target resource (tag key/values), enable rule flag, and secrets. |
+| <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventer.Initializer.parameter.props">props</a></code> | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventerProps">RDSDatabaseAutoStartPreventerProps</a></code> | - Target resource (tag key/values), enable rule flag, secrets, and optional detection. |
 
 ---
 
@@ -51,7 +53,7 @@ Construct id.
 
 - *Type:* <a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventerProps">RDSDatabaseAutoStartPreventerProps</a>
 
-Target resource (tag key/values), enable rule flag, and secrets.
+Target resource (tag key/values), enable rule flag, secrets, and optional detection.
 
 ---
 
@@ -172,7 +174,7 @@ new RDSDatabaseAutoStartPreventStack(scope: Construct, id: string, props: RDSDat
 | --- | --- | --- |
 | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStack.Initializer.parameter.scope">scope</a></code> | <code>constructs.Construct</code> | - Parent construct. |
 | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStack.Initializer.parameter.id">id</a></code> | <code>string</code> | - Stack id. |
-| <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStack.Initializer.parameter.props">props</a></code> | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStackProps">RDSDatabaseAutoStartPreventStackProps</a></code> | - Stack props (target resource, enable rule, secrets, failure detection). |
+| <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStack.Initializer.parameter.props">props</a></code> | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStackProps">RDSDatabaseAutoStartPreventStackProps</a></code> | - Stack props (target resource, enable rule, secrets, failure detection, saturation detection). |
 
 ---
 
@@ -196,7 +198,7 @@ Stack id.
 
 - *Type:* <a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStackProps">RDSDatabaseAutoStartPreventStackProps</a>
 
-Stack props (target resource, enable rule, secrets, failure detection).
+Stack props (target resource, enable rule, secrets, failure detection, saturation detection).
 
 ---
 
@@ -1167,6 +1169,57 @@ When true, creates failure detection alarms and log-based metrics.
 
 ---
 
+### AutoStartPreventSaturationDetectionProps <a name="AutoStartPreventSaturationDetectionProps" id="rds-database-auto-start-preventer.AutoStartPreventSaturationDetectionProps"></a>
+
+Opt-in CloudWatch saturation detection for the auto-start prevent Lambda.
+
+When `enabled` is true, creates alarms when p95 and p99 Duration near the function timeout.
+No SNS topic is created; alarms notify `alarmTopic` only when it is set.
+
+#### Initializer <a name="Initializer" id="rds-database-auto-start-preventer.AutoStartPreventSaturationDetectionProps.Initializer"></a>
+
+```typescript
+import { AutoStartPreventSaturationDetectionProps } from 'rds-database-auto-start-preventer'
+
+const autoStartPreventSaturationDetectionProps: AutoStartPreventSaturationDetectionProps = { ... }
+```
+
+#### Properties <a name="Properties" id="Properties"></a>
+
+| **Name** | **Type** | **Description** |
+| --- | --- | --- |
+| <code><a href="#rds-database-auto-start-preventer.AutoStartPreventSaturationDetectionProps.property.alarmTopic">alarmTopic</a></code> | <code>aws-cdk-lib.aws_sns.ITopic</code> | SNS topic for alarm notifications. |
+| <code><a href="#rds-database-auto-start-preventer.AutoStartPreventSaturationDetectionProps.property.enabled">enabled</a></code> | <code>boolean</code> | When true, creates saturation detection alarms. |
+
+---
+
+##### `alarmTopic`<sup>Optional</sup> <a name="alarmTopic" id="rds-database-auto-start-preventer.AutoStartPreventSaturationDetectionProps.property.alarmTopic"></a>
+
+```typescript
+public readonly alarmTopic: ITopic;
+```
+
+- *Type:* aws-cdk-lib.aws_sns.ITopic
+
+SNS topic for alarm notifications.
+
+When omitted, alarms are created without SNS actions.
+
+---
+
+##### `enabled`<sup>Optional</sup> <a name="enabled" id="rds-database-auto-start-preventer.AutoStartPreventSaturationDetectionProps.property.enabled"></a>
+
+```typescript
+public readonly enabled: boolean;
+```
+
+- *Type:* boolean
+- *Default:* false when omitted
+
+When true, creates saturation detection alarms.
+
+---
+
 ### RDSDatabaseAutoStartPreventerProps <a name="RDSDatabaseAutoStartPreventerProps" id="rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventerProps"></a>
 
 Props for the RDS database auto-start preventer construct.
@@ -1187,6 +1240,7 @@ const rDSDatabaseAutoStartPreventerProps: RDSDatabaseAutoStartPreventerProps = {
 | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventerProps.property.targetResource">targetResource</a></code> | <code><a href="#rds-database-auto-start-preventer.TargetResource">TargetResource</a></code> | Tag-based target resource criteria for RDS instances/clusters to protect. |
 | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventerProps.property.enableRule">enableRule</a></code> | <code>boolean</code> | Whether the EventBridge rules are enabled. |
 | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventerProps.property.failureDetection">failureDetection</a></code> | <code><a href="#rds-database-auto-start-preventer.AutoStartPreventFailureDetectionProps">AutoStartPreventFailureDetectionProps</a></code> | CloudWatch failure detection for the Lambda. |
+| <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventerProps.property.saturationDetection">saturationDetection</a></code> | <code><a href="#rds-database-auto-start-preventer.AutoStartPreventSaturationDetectionProps">AutoStartPreventSaturationDetectionProps</a></code> | CloudWatch saturation detection for the Lambda. |
 
 ---
 
@@ -1241,6 +1295,19 @@ CloudWatch failure detection for the Lambda.
 
 ---
 
+##### `saturationDetection`<sup>Optional</sup> <a name="saturationDetection" id="rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventerProps.property.saturationDetection"></a>
+
+```typescript
+public readonly saturationDetection: AutoStartPreventSaturationDetectionProps;
+```
+
+- *Type:* <a href="#rds-database-auto-start-preventer.AutoStartPreventSaturationDetectionProps">AutoStartPreventSaturationDetectionProps</a>
+- *Default:* no alarms
+
+CloudWatch saturation detection for the Lambda.
+
+---
+
 ### RDSDatabaseAutoStartPreventStackProps <a name="RDSDatabaseAutoStartPreventStackProps" id="rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStackProps"></a>
 
 Props for the RDS database auto start prevent CDK stack.
@@ -1261,6 +1328,7 @@ const rDSDatabaseAutoStartPreventStackProps: RDSDatabaseAutoStartPreventStackPro
 | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStackProps.property.targetResource">targetResource</a></code> | <code><a href="#rds-database-auto-start-preventer.TargetResource">TargetResource</a></code> | Tag-based target resource criteria for RDS instances/clusters to protect. |
 | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStackProps.property.enableRule">enableRule</a></code> | <code>boolean</code> | Whether the EventBridge rules are enabled. |
 | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStackProps.property.failureDetection">failureDetection</a></code> | <code><a href="#rds-database-auto-start-preventer.AutoStartPreventFailureDetectionProps">AutoStartPreventFailureDetectionProps</a></code> | CloudWatch failure detection for the Lambda. |
+| <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStackProps.property.saturationDetection">saturationDetection</a></code> | <code><a href="#rds-database-auto-start-preventer.AutoStartPreventSaturationDetectionProps">AutoStartPreventSaturationDetectionProps</a></code> | CloudWatch saturation detection for the Lambda. |
 | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStackProps.property.analyticsReporting">analyticsReporting</a></code> | <code>boolean</code> | Include runtime versioning information in this Stack. |
 | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStackProps.property.crossRegionReferences">crossRegionReferences</a></code> | <code>boolean</code> | Enable this flag to allow native cross region stack references. |
 | <code><a href="#rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStackProps.property.description">description</a></code> | <code>string</code> | A description of the stack. |
@@ -1324,6 +1392,19 @@ public readonly failureDetection: AutoStartPreventFailureDetectionProps;
 - *Default:* no alarms
 
 CloudWatch failure detection for the Lambda.
+
+---
+
+##### `saturationDetection`<sup>Optional</sup> <a name="saturationDetection" id="rds-database-auto-start-preventer.RDSDatabaseAutoStartPreventStackProps.property.saturationDetection"></a>
+
+```typescript
+public readonly saturationDetection: AutoStartPreventSaturationDetectionProps;
+```
+
+- *Type:* <a href="#rds-database-auto-start-preventer.AutoStartPreventSaturationDetectionProps">AutoStartPreventSaturationDetectionProps</a>
+- *Default:* no alarms
+
+CloudWatch saturation detection for the Lambda.
 
 ---
 

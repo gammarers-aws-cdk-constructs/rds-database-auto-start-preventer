@@ -259,6 +259,58 @@ describe('Failure detection', () => {
   });
 });
 
+describe('Saturation detection', () => {
+  const baseProps = {
+    secrets: {},
+    targetResource: {
+      tagKey: 'AutoRunningStop',
+      tagValues: ['YES'],
+    },
+  } satisfies RDSDatabaseAutoStartPreventStackProps;
+
+  it.each([
+    ['omitted', undefined],
+    ['disabled', { enabled: false }],
+  ])('creates no alarms when %s', (_name, saturationDetection) => {
+    const stack = new RDSDatabaseAutoStartPreventStack(new App(), 'RDSDatabaseAutoStartPreventStack', {
+      ...baseProps,
+      saturationDetection,
+    });
+    const template = Template.fromStack(stack);
+
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 0);
+  });
+
+  it('creates duration alarms without actions when no topic is set', () => {
+    const stack = new RDSDatabaseAutoStartPreventStack(new App(), 'RDSDatabaseAutoStartPreventStack', {
+      ...baseProps,
+      saturationDetection: { enabled: true },
+    });
+    const template = Template.fromStack(stack);
+
+    template.resourceCountIs('AWS::SNS::Topic', 0);
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 2);
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Duration',
+      ExtendedStatistic: 'p95',
+      Period: 300,
+      Threshold: 144_000,
+      ComparisonOperator: 'GreaterThanOrEqualToThreshold',
+      EvaluationPeriods: 1,
+      TreatMissingData: 'notBreaching',
+    });
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Duration',
+      ExtendedStatistic: 'p99',
+      Threshold: 162_000,
+    });
+    const alarms = Object.values(template.findResources('AWS::CloudWatch::Alarm'));
+    expect(alarms.every((alarm) => alarm.Properties.AlarmActions === undefined)).toBe(true);
+  });
+});
+
 describe('Invalid props', () => {
   const validProps = {
     secrets: {

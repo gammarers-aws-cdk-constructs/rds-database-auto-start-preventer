@@ -461,7 +461,8 @@
             "typescript",
             "aws-cdk-lib",
             "constructs",
-            "lambda-failure-detector"
+            "lambda-failure-detector",
+            "lambda-saturation-detector"
           ]
         },
         {

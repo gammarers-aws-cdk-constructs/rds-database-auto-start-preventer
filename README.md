@@ -19,6 +19,7 @@ CDK construct library that stops RDS DB instances and clusters after they are au
 - **Slack notifications** – When `slackSecretName` is set, sends a message when this invocation called `StopDBInstance` / `StopDBCluster` and the resource reached `stopped` (no notification when the secret name is omitted, the resource was already stopped, tags did not match, or the instance is a cluster member)
 - **Optional rule toggle** – EventBridge rules can be enabled or disabled via `enableRule`
 - **Optional failure detection** – With `failureDetection.enabled`, creates CloudWatch alarms for Lambda errors, throttles, and failed executions, notifying an existing SNS topic when one is passed
+- **Optional saturation detection** – With `saturationDetection.enabled`, creates CloudWatch alarms when p95 and p99 Duration near the function timeout, notifying an existing SNS topic when one is passed
 
 ## How it works
 
@@ -95,7 +96,7 @@ app.synth();
 
 Deploy checklist:
 
-1. Install this package and peers (`aws-cdk-lib`, `constructs`, `lambda-failure-detector`) in your CDK app.
+1. Install this package and peers (`aws-cdk-lib`, `constructs`, `lambda-failure-detector`, `lambda-saturation-detector`) in your CDK app.
 2. Tag the RDS instances or clusters to protect (for example `AutoStartPrevent=YES`).
 3. Optional: create the Secrets Manager secret described in [Slack secret](#slack-secret-aws-secrets-manager). Omit `slackSecretName` if you do not need Slack.
 4. From the CDK app: `npx cdk deploy RDSDatabaseAutoStartPreventStack`
@@ -165,6 +166,37 @@ Alarms created when enabled (threshold 1 in a 5-minute period):
 | Lambda throttles | `AWS/Lambda` `Throttles` | An invocation is throttled. |
 | Failed execution | `RDSDatabaseAutoStartPreventer` `AutoStartPreventFailed` | The handler logs `AutoStartPreventFailed` because the durable execution failed (invalid input or Slack secret, unexpected RDS status, stop not reaching `stopped`, or Slack post failure after retries). |
 
+### Saturation detection (CloudWatch alarms)
+
+Saturation detection is off by default. Set `saturationDetection.enabled` to `true` to create the alarms. The construct does not create an SNS topic: pass an existing topic as `alarmTopic` to receive notifications, or omit it to create alarms without actions.
+
+```typescript
+import { Topic } from 'aws-cdk-lib/aws-sns';
+
+const alarmTopic = new Topic(stack, 'AlarmTopic');
+
+new RDSDatabaseAutoStartPreventer(stack, 'RDSDatabaseAutoStartPreventer', {
+  targetResource: {
+    tagKey: 'AutoStartPrevent',
+    tagValues: ['YES'],
+  },
+  secrets: {},
+  saturationDetection: {
+    enabled: true,
+    alarmTopic,
+  },
+});
+```
+
+Alarms created when enabled (5-minute period, 1 evaluation period, missing data treated as not breaching):
+
+| Alarm | Metric | Fires when |
+|-------|--------|------------|
+| p95 duration | `AWS/Lambda` `Duration` p95 | p95 duration reaches 80% of the 3-minute invocation timeout (144000 ms). |
+| p99 duration | `AWS/Lambda` `Duration` p99 | p99 duration reaches 90% of the 3-minute invocation timeout (162000 ms). |
+
+Durable waits suspend the invocation, so these alarms watch each active segment. They do not measure the 2-hour durable execution.
+
 ### Slack secret (AWS Secrets Manager)
 
 Create the secret **before** deploy when you want Slack notifications. Omit `slackSecretName` to skip Slack entirely (no secret and no Secrets Manager IAM are required in that case).
@@ -200,6 +232,9 @@ When `slackSecretName` is set, the construct grants the Lambda role read access 
 | `failureDetection` | `AutoStartPreventFailureDetectionProps` | No | CloudWatch failure detection for the Lambda. No alarms when omitted. |
 | `failureDetection.enabled` | `boolean` | No | Creates the failure alarms only when `true`. |
 | `failureDetection.alarmTopic` | `ITopic` | No | Existing SNS topic notified by every alarm. Alarms have no actions when omitted. |
+| `saturationDetection` | `AutoStartPreventSaturationDetectionProps` | No | CloudWatch saturation detection for the Lambda. No alarms when omitted. |
+| `saturationDetection.enabled` | `boolean` | No | Creates the duration alarms only when `true`. |
+| `saturationDetection.alarmTopic` | `ITopic` | No | Existing SNS topic notified by every alarm. Alarms have no actions when omitted. |
 
 Empty `tagKey`, an empty `tagValues` array (or blank entries), and a blank `slackSecretName` fail at synthesis. Omitting `slackSecretName` is allowed. Unresolved CDK tokens are not checked.
 
@@ -213,6 +248,7 @@ See [API.md](./API.md).
 - **AWS CDK** ^2.232.0
 - **constructs** ^10.5.1
 - **lambda-failure-detector** ^0.4.2 (peer dependency, used for `failureDetection`)
+- **lambda-saturation-detector** ^0.2.2 (peer dependency, used for `saturationDetection`)
 - **AWS Lambda** runtime Node.js 24.x with Durable Execution (deployed by the construct)
 
 ## Notes
