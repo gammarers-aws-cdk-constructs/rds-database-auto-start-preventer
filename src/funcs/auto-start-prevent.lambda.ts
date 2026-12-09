@@ -40,8 +40,8 @@ const RDS_CONNECTION_TIMEOUT_MS = 5_000;
 /** Timeout for one RDS `send()`, including the response body. */
 const RDS_REQUEST_TIMEOUT_MS = 30_000;
 
-/** Shared RDS client for describe and stop API calls. */
-const rdsClient = new RDSClient({
+/** Shared RDS client for describe and stop API calls. Exported so the handler test can read its HTTP timeouts. */
+export const rdsClient = new RDSClient({
   requestHandler: new NodeHttpHandler({
     connectionTimeout: RDS_CONNECTION_TIMEOUT_MS,
     requestTimeout: RDS_REQUEST_TIMEOUT_MS,

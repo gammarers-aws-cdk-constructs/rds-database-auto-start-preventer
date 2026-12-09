@@ -19,10 +19,11 @@ import {
   StopDBInstanceCommand,
 } from '@aws-sdk/client-rds';
 import { WebClient } from '@slack/web-api';
+import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { secretFetcher } from 'aws-lambda-secret-fetcher';
 import { mockClient } from 'aws-sdk-client-mock';
 import 'aws-sdk-client-mock-jest';
-import { handler } from '../src/funcs/auto-start-prevent.lambda';
+import { handler, rdsClient } from '../src/funcs/auto-start-prevent.lambda';
 
 const postMessageMock = jest.fn().mockResolvedValue({ ok: true, ts: '1700000000.000100' });
 const rdsMock = mockClient(RDSClient);
@@ -140,6 +141,21 @@ describe('auto-start-prevent handler', () => {
   afterEach(() => {
     consoleErrorSpy.mockRestore();
     delete process.env.SLACK_SECRET_NAME;
+  });
+
+  it('sets connect and request timeouts on the RDS client', async () => {
+    const requestHandler = await rdsClient.config.requestHandler;
+    const resolved = typeof requestHandler === 'function'
+      ? await (requestHandler as () => Promise<unknown>)()
+      : requestHandler;
+    expect(resolved).toBeInstanceOf(NodeHttpHandler);
+    const provider = (resolved as unknown as {
+      configProvider: Promise<{ connectionTimeout?: number; requestTimeout?: number }>;
+    }).configProvider;
+    await expect(provider).resolves.toMatchObject({
+      connectionTimeout: 5_000,
+      requestTimeout: 30_000,
+    });
   });
 
   it('returns tag mismatch no-op without stopping or notifying Slack', async () => {
