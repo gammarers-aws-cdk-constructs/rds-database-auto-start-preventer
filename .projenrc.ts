@@ -24,7 +24,7 @@ const project = new ProjenCdkConstructLibrary({
     'aws-lambda-secret-fetcher@^0.11.1',
     'aws-sdk-client-mock@^4.1.0',
     'aws-sdk-client-mock-jest@^4.1.0',
-    'strict-env-resolver@^0.9.0',
+    'strict-env-resolver@^0.10.1',
   ],
   releaseToNpm: true,
   npmTrustedPublishing: true,
