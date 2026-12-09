@@ -13,8 +13,9 @@ import {
 } from 'aws-cdk-lib/aws-lambda';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
+import { type ITopic } from 'aws-cdk-lib/aws-sns';
 import { Construct } from 'constructs';
-import { createLambdaFailureDetector, LambdaFailureDetection, LogFailureFilter } from 'lambda-failure-detector';
+import { createLambdaFailureDetector } from 'lambda-failure-detector';
 import { AutoStartPreventFunction } from './funcs/auto-start-prevent-function';
 import {
   AUTO_START_PREVENT_FAILED_LOG_TERM,
@@ -26,15 +27,18 @@ import {
 /** EventBridge retries when delivering an auto-start event to the Lambda alias. */
 const EVENT_TARGET_RETRY_ATTEMPTS = 2;
 
+/** Log metric for a failed durable execution. */
+const AUTO_START_PREVENT_FAILED_FILTER = Object.freeze({
+  id: 'AutoStartPreventFailed',
+  filterPattern: `"${AUTO_START_PREVENT_FAILED_LOG_TERM}"`,
+  metricNamespace: 'RDSDatabaseAutoStartPreventer',
+  metricName: 'AutoStartPreventFailed',
+} as const);
+
 /** Log-based failures watched when failure detection is enabled. */
-const AUTO_START_PREVENT_LOG_FILTERS: LogFailureFilter[] = [
-  {
-    id: 'AutoStartPreventFailed',
-    filterPattern: `"${AUTO_START_PREVENT_FAILED_LOG_TERM}"`,
-    metricNamespace: 'RDSDatabaseAutoStartPreventer',
-    metricName: 'AutoStartPreventFailed',
-  },
-];
+const AUTO_START_PREVENT_LOG_FILTERS = Object.freeze([
+  AUTO_START_PREVENT_FAILED_FILTER,
+] as const);
 
 /**
  * Tag-based criteria evaluated in the Lambda handler (not on the EventBridge rule).
@@ -67,7 +71,20 @@ export interface Secrets {
  * failed executions logged by the handler (custom metric `RDSDatabaseAutoStartPreventer` / `AutoStartPreventFailed`).
  * No SNS topic is created; alarms notify `alarmTopic` only when it is set.
  */
-export interface AutoStartPreventFailureDetectionProps extends LambdaFailureDetection {}
+export interface AutoStartPreventFailureDetectionProps {
+  /**
+   * When true, creates failure detection alarms and log-based metrics.
+   *
+   * @default false when omitted
+   */
+  readonly enabled?: boolean;
+  /**
+   * SNS topic for alarm notifications.
+   *
+   * When omitted, alarms are created without SNS actions.
+   */
+  readonly alarmTopic?: ITopic;
+}
 
 /**
  * Props for the RDS database auto-start preventer construct.
@@ -247,7 +264,7 @@ export class RDSDatabaseAutoStartPreventer extends Construct {
       failureDetection: props.failureDetection,
       lambdaFunction: autoStartPreventFunction,
       logGroup: autoStartPreventFunctionLogGroup,
-      logFilters: AUTO_START_PREVENT_LOG_FILTERS,
+      logFilters: [...AUTO_START_PREVENT_LOG_FILTERS],
     });
 
     // See: https://docs.aws.amazon.com/lambda/latest/dg/durable-getting-started-iac.html

@@ -58,10 +58,10 @@ const SLACK_REQUEST_TIMEOUT_MS = 30_000;
 const SLACK_RETRIES = 2;
 
 /** Durable step names for StopDB*; kept per resource kind so existing execution histories still replay. */
-const STOP_STEP_NAMES: Record<ResourceKind, string> = {
+const STOP_STEP_NAMES = Object.freeze({
   instance: 'stop-db-instance',
   cluster: 'stop-db-cluster',
-};
+} as const);
 
 /**
  * Describes the DB instance or cluster and returns its status, identifier, and tags.

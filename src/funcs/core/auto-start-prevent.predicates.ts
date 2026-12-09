@@ -120,11 +120,11 @@ export interface StopWait {
 export type WaitStrategyResult = ContinueWait | StopWait;
 
 /** RDS statuses the handler branches on, plus the fallback when a describe returns no resource. */
-export const DB_STATUS = {
+export const DB_STATUS = Object.freeze({
   AVAILABLE: 'available',
   STOPPED: 'stopped',
   UNKNOWN: 'unknown',
-} as const;
+} as const);
 
 /** Minutes between describe calls while the status can still change. */
 export const WAIT_INTERVAL_MINUTES = 5;
