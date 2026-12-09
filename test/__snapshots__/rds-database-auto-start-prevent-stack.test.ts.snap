@@ -151,7 +151,7 @@ exports[`Default should match snapshot 1`] = `
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB05f2561517c8c127fe3c563abb1b14112d",
+            "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB05783a51fe68e6b0cac85d2b096b717cfe",
             "Version",
           ],
         },
@@ -159,7 +159,7 @@ exports[`Default should match snapshot 1`] = `
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB05f2561517c8c127fe3c563abb1b14112d": {
+    "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB05783a51fe68e6b0cac85d2b096b717cfe": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -670,7 +670,7 @@ exports[`Disable should match snapshot 1`] = `
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB05f2561517c8c127fe3c563abb1b14112d",
+            "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB05783a51fe68e6b0cac85d2b096b717cfe",
             "Version",
           ],
         },
@@ -678,7 +678,7 @@ exports[`Disable should match snapshot 1`] = `
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB05f2561517c8c127fe3c563abb1b14112d": {
+    "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB05783a51fe68e6b0cac85d2b096b717cfe": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
