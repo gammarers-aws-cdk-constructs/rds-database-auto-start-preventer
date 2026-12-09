@@ -15,7 +15,7 @@ const project = new ProjenCdkConstructLibrary({
     'lambda-saturation-detector@^0.2.2',
   ],
   devDeps: [
-    '@gammarers/projen-projects@^0.5.10',
+    '@gammarers/projen-projects@^0.9.0',
     '@aws/durable-execution-sdk-js@^3.0.0',
     '@aws/durable-execution-sdk-js-testing@^1.3.2',
     '@aws-sdk/client-rds@^3.1063.0',
