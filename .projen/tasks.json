@@ -365,7 +365,10 @@
             "--passWithNoTests",
             "--updateSnapshot"
           ],
-          "receiveArgs": true
+          "receiveArgs": true,
+          "env": {
+            "NODE_OPTIONS": "--experimental-vm-modules"
+          }
         },
         {
           "spawn": "eslint"
@@ -380,7 +383,10 @@
           "execArgs": [
             "jest",
             "--watch"
-          ]
+          ],
+          "env": {
+            "NODE_OPTIONS": "--experimental-vm-modules"
+          }
         }
       ]
     },
@@ -411,7 +417,7 @@
         {
           "execArgs": [
             "npx",
-            "npm-check-updates@20",
+            "npm-check-updates@22",
             "--upgrade",
             "--target=minor",
             "--peer",
@@ -432,6 +438,7 @@
             "@aws/durable-execution-sdk-js",
             "@gammarers/projen-projects",
             "@slack/web-api",
+            "@smithy/node-http-handler",
             "@stylistic/eslint-plugin",
             "@types/aws-lambda",
             "@types/jest",
@@ -460,7 +467,8 @@
             "typescript",
             "aws-cdk-lib",
             "constructs",
-            "lambda-failure-detector"
+            "lambda-failure-detector",
+            "lambda-saturation-detector"
           ]
         },
         {

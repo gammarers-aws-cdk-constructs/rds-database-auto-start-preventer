@@ -1,6 +1,6 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
-exports[`Stack Default should match snapshot 1`] = `
+exports[`Default should match snapshot 1`] = `
 {
   "Mappings": {
     "ParamsandsecretslayerMap": {
@@ -90,7 +90,7 @@ exports[`Stack Default should match snapshot 1`] = `
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "09efeb49e592f2c9df5ab117764f07c9fafafc090459b293a8a0e1986ab2cdbf.zip",
+          "S3Key": "<ASSET_HASH>.zip",
         },
         "Description": "A function to prevent the RDS Database or Cluster from starting automatically.",
         "DurableConfig": {
@@ -151,7 +151,7 @@ exports[`Stack Default should match snapshot 1`] = `
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB059c0b84843a5e72a7b1a519fe41a2e8e6",
+            "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB05f2561517c8c127fe3c563abb1b14112d",
             "Version",
           ],
         },
@@ -159,7 +159,7 @@ exports[`Stack Default should match snapshot 1`] = `
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB059c0b84843a5e72a7b1a519fe41a2e8e6": {
+    "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB05f2561517c8c127fe3c563abb1b14112d": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -519,7 +519,7 @@ exports[`Stack Default should match snapshot 1`] = `
 }
 `;
 
-exports[`Stack Disable should match snapshot 1`] = `
+exports[`Disable should match snapshot 1`] = `
 {
   "Mappings": {
     "ParamsandsecretslayerMap": {
@@ -609,7 +609,7 @@ exports[`Stack Disable should match snapshot 1`] = `
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "09efeb49e592f2c9df5ab117764f07c9fafafc090459b293a8a0e1986ab2cdbf.zip",
+          "S3Key": "<ASSET_HASH>.zip",
         },
         "Description": "A function to prevent the RDS Database or Cluster from starting automatically.",
         "DurableConfig": {
@@ -670,7 +670,7 @@ exports[`Stack Disable should match snapshot 1`] = `
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB059c0b84843a5e72a7b1a519fe41a2e8e6",
+            "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB05f2561517c8c127fe3c563abb1b14112d",
             "Version",
           ],
         },
@@ -678,7 +678,7 @@ exports[`Stack Disable should match snapshot 1`] = `
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB059c0b84843a5e72a7b1a519fe41a2e8e6": {
+    "RDSDatabaseAutoStartPreventerAutoStartPreventFunctionCurrentVersion8161AB05f2561517c8c127fe3c563abb1b14112d": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },

@@ -19,7 +19,7 @@ export class RDSDatabaseAutoStartPreventStack extends Stack {
    *
    * @param scope - Parent construct.
    * @param id - Stack id.
-   * @param props - Stack props (target resource, enable rule, secrets, failure detection).
+   * @param props - Stack props (target resource, enable rule, secrets, failure detection, saturation detection).
    */
   constructor(scope: Construct, id: string, props: RDSDatabaseAutoStartPreventStackProps) {
     super(scope, id, props);
@@ -29,6 +29,7 @@ export class RDSDatabaseAutoStartPreventStack extends Stack {
       enableRule: props.enableRule,
       secrets: props.secrets,
       failureDetection: props.failureDetection,
+      saturationDetection: props.saturationDetection,
     });
   }
 }

@@ -65,7 +65,7 @@ export interface AutoStartPreventInput {
  */
 export interface NoOpResult {
   action: 'no-op';
-  reason: 'tag not matched or not found' | 'already stopped';
+  reason: 'tag not matched or not found' | 'already stopped' | 'member of cluster';
   status: string;
 }
 
@@ -98,6 +98,11 @@ export interface WaitState {
   identifier: string;
   /** Tags from the describe response; present on the first wait check only. */
   tags?: Tag[];
+  /**
+   * Cluster identifier from DescribeDBInstances.
+   * Set only for an instance that belongs to an Aurora or Multi-AZ DB cluster.
+   */
+  dbClusterIdentifier?: string;
 }
 
 /** Continue waiting with a delay. */
@@ -115,41 +120,65 @@ export interface StopWait {
 export type WaitStrategyResult = ContinueWait | StopWait;
 
 /** RDS statuses the handler branches on, plus the fallback when a describe returns no resource. */
-export const DB_STATUS = {
+export const DB_STATUS = Object.freeze({
   AVAILABLE: 'available',
   STOPPED: 'stopped',
   UNKNOWN: 'unknown',
-} as const;
+} as const);
 
-/** Minutes between describe calls while a status is transitional or stopping. */
+/** Minutes between describe calls while the status can still change. */
 export const WAIT_INTERVAL_MINUTES = 5;
 
 /**
- * RDS statuses that indicate an in-progress transition.
- * The handler waits {@link WAIT_INTERVAL_MINUTES} minutes while the resource remains in one of these states.
+ * Statuses that will not become `available` or `stopped` by waiting.
+ * `unknown` is the handler fallback when DescribeDB* returns no resource.
  */
-export const TRANSITIONAL_STATUSES = new Set([
-  'starting',
-  'configuring-enhanced-monitoring',
-  'backing-up',
-  'modifying',
-  'stopping',
-]);
+export const UNSTOPPABLE_STATUSES = Object.freeze([
+  DB_STATUS.UNKNOWN,
+  'deleting',
+  'failed',
+  'inaccessible-encryption-credentials',
+  'incompatible-create',
+  'incompatible-credentials',
+  'incompatible-network',
+  'incompatible-option-group',
+  'incompatible-parameters',
+  'incompatible-restore',
+  'insufficient-capacity',
+  'restore-error',
+  'storage-full',
+  'cloning-failed',
+  'migration-failed',
+] as const);
+
+const UNSTOPPABLE_STATUS_SET = new Set<string>(UNSTOPPABLE_STATUSES);
 
 /**
- * Returns true when the status is transitional and waiting should continue.
+ * Returns true when the handler should describe again before it stops or gives up.
+ *
+ * Auto-start often applies pending maintenance (`upgrading`, `rebooting`, `maintenance`,
+ * `storage-optimization`, and others) before the resource is `available`. Those statuses,
+ * and any other status that is not a stop decision or {@link UNSTOPPABLE_STATUSES}, keep waiting.
  *
  * @param status - Current DB instance or cluster status.
- * @returns Whether the status is transitional.
+ * @returns Whether another describe should run after {@link WAIT_INTERVAL_MINUTES}.
  */
-export const isTransitionalStatus = (status: string): boolean =>
-  TRANSITIONAL_STATUSES.has(status);
+export const shouldWaitForStatus = (status: string): boolean => {
+  if (status === DB_STATUS.AVAILABLE) {
+    return false;
+  }
+  if (status === DB_STATUS.STOPPED) {
+    return false;
+  }
+  return !UNSTOPPABLE_STATUS_SET.has(status);
+};
 
 /**
  * Type guard for Slack credentials returned by `secretFetcher.getSecretValue`.
  *
- * aws-lambda-secret-fetcher ^0.10 parses a string SecretString as JSON (already parsed values are
- * returned as-is) and falls back to the raw string on invalid JSON, so callers must validate shape.
+ * aws-lambda-secret-fetcher ^0.11 returns parsed JSON when `format` is `json` (an array, object,
+ * number, or boolean already placed in SecretString is returned as-is) and throws when the text
+ * is not JSON, so callers must validate the parsed shape.
  *
  * @param value - Value returned from the secret fetcher.
  * @returns Whether value is a SlackSecret with non-empty token and channel.
@@ -272,13 +301,31 @@ export const resolveResourceKind = (
 };
 
 /**
- * Wait strategy while describing until the resource leaves transitional statuses.
+ * Returns true when the described DB instance belongs to a DB cluster.
+ *
+ * Aurora and Multi-AZ DB cluster members cannot be stopped with StopDBInstance.
+ * The cluster auto-start event stops the cluster.
+ *
+ * @param state - Describe snapshot. `dbClusterIdentifier` is set only for instance describes.
+ * @returns Whether the instance is a cluster member.
+ */
+export const isClusterMember = (state: WaitState): boolean => {
+  const clusterIdentifier = state.dbClusterIdentifier;
+  return clusterIdentifier !== undefined && clusterIdentifier.length > 0;
+};
+
+/**
+ * Wait strategy while describing until the status is `available`, `stopped`, or unstoppable.
+ * A cluster member ends the wait immediately so the handler can no-op.
  *
  * @param state - Latest wait state.
- * @returns Continue at {@link WAIT_INTERVAL_MINUTES} while transitional; otherwise stop.
+ * @returns Continue at {@link WAIT_INTERVAL_MINUTES} while {@link shouldWaitForStatus} is true; otherwise stop.
  */
 export const waitStrategyUntilStable = (state: WaitState): WaitStrategyResult => {
-  if (isTransitionalStatus(state.status)) {
+  if (isClusterMember(state)) {
+    return { shouldContinue: false };
+  }
+  if (shouldWaitForStatus(state.status)) {
     return { shouldContinue: true, delay: { minutes: WAIT_INTERVAL_MINUTES } };
   }
   return { shouldContinue: false };
@@ -288,14 +335,14 @@ export const waitStrategyUntilStable = (state: WaitState): WaitStrategyResult =>
  * Wait strategy after StopDB* until the resource reaches `stopped`.
  *
  * @param state - Latest wait state.
- * @returns Stop when `stopped`; continue at {@link WAIT_INTERVAL_MINUTES} while transitional.
- * @throws When the status is neither stopped nor transitional.
+ * @returns Stop when `stopped`; continue at {@link WAIT_INTERVAL_MINUTES} while the status can still change.
+ * @throws When the status is `available` or {@link UNSTOPPABLE_STATUSES}, because the stop did not reach `stopped`.
  */
 export const waitStrategyUntilStopped = (state: WaitState): WaitStrategyResult => {
   if (state.status === DB_STATUS.STOPPED) {
     return { shouldContinue: false };
   }
-  if (isTransitionalStatus(state.status)) {
+  if (shouldWaitForStatus(state.status)) {
     return { shouldContinue: true, delay: { minutes: WAIT_INTERVAL_MINUTES } };
   }
   throw new Error(`Unexpected status while waiting for stop: ${state.status}`);
@@ -312,7 +359,7 @@ export type AfterTagMatchDecision =
 /**
  * Decides the next action when tags matched and StopDB* has not been called yet.
  *
- * @param state - Status and identifier from the first describe after leaving transitional states.
+ * @param state - Status and identifier after waiting until the status is `available`, `stopped`, or unstoppable.
  * @returns Stop when `available`; no-op when already `stopped`; otherwise an error naming the
  * identifier and status, because StopDB* cannot be called from any other status.
  */
@@ -346,6 +393,18 @@ export const decideAfterTagMatch = (state: WaitState): AfterTagMatchDecision => 
 export const tagMismatchNoOp = (status: string): NoOpResult => ({
   action: 'no-op',
   reason: 'tag not matched or not found',
+  status,
+});
+
+/**
+ * Builds the no-op result used when the instance belongs to a DB cluster.
+ *
+ * @param status - Current instance status.
+ * @returns No-op result with the cluster-member reason.
+ */
+export const clusterMemberNoOp = (status: string): NoOpResult => ({
+  action: 'no-op',
+  reason: 'member of cluster',
   status,
 });
 

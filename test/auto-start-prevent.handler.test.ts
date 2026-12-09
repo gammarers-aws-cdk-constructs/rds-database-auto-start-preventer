@@ -19,15 +19,16 @@ import {
   StopDBInstanceCommand,
 } from '@aws-sdk/client-rds';
 import { WebClient } from '@slack/web-api';
+import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { secretFetcher } from 'aws-lambda-secret-fetcher';
 import { mockClient } from 'aws-sdk-client-mock';
 import 'aws-sdk-client-mock-jest';
-import { handler } from '../src/funcs/auto-start-prevent.lambda';
+import { handler, rdsClient } from '../src/funcs/auto-start-prevent.lambda';
 
 const postMessageMock = jest.fn().mockResolvedValue({ ok: true, ts: '1700000000.000100' });
 const rdsMock = mockClient(RDSClient);
-const getSecretValueMock = secretFetcher.getSecretValue as jest.MockedFunction<
-  typeof secretFetcher.getSecretValue
+const getSecretValueMock = secretFetcher.getSecretValue as unknown as jest.MockedFunction<
+  (name: string, options: { format: 'json' }) => Promise<{ token: string; channel: string } | string>
 >;
 
 const instanceInput = {
@@ -96,11 +97,9 @@ const mockInstanceStopFlow = (): void => {
   rdsMock.on(StopDBInstanceCommand).resolves({});
 };
 
-const runHandler = async (payload: unknown) => {
-  const runner = new LocalDurableTestRunner({ handlerFunction: handler });
-  const execution = await runner.run({ payload });
-  return { runner, execution };
-};
+const runner = new LocalDurableTestRunner({ handlerFunction: handler });
+
+const runHandler = async (payload: unknown) => runner.run({ payload });
 
 const expectNoStopSent = (): void => {
   expect(rdsMock).not.toHaveReceivedCommand(StopDBInstanceCommand);
@@ -125,6 +124,7 @@ describe('auto-start-prevent handler', () => {
   });
 
   beforeEach(() => {
+    runner.reset();
     consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     rdsMock.reset();
     postMessageMock.mockClear();
@@ -142,6 +142,21 @@ describe('auto-start-prevent handler', () => {
     delete process.env.SLACK_SECRET_NAME;
   });
 
+  it('sets connect and request timeouts on the RDS client', async () => {
+    const requestHandler = await rdsClient.config.requestHandler;
+    const resolved = typeof requestHandler === 'function'
+      ? await (requestHandler as () => Promise<unknown>)()
+      : requestHandler;
+    expect(resolved).toBeInstanceOf(NodeHttpHandler);
+    const provider = (resolved as unknown as {
+      configProvider: Promise<{ connectionTimeout?: number; requestTimeout?: number }>;
+    }).configProvider;
+    await expect(provider).resolves.toMatchObject({
+      connectionTimeout: 5_000,
+      requestTimeout: 30_000,
+    });
+  });
+
   it('returns tag mismatch no-op without stopping or notifying Slack', async () => {
     rdsMock.on(DescribeDBInstancesCommand).resolves({
       DBInstances: [
@@ -153,7 +168,7 @@ describe('auto-start-prevent handler', () => {
       ],
     });
 
-    const { execution } = await runHandler(instanceInput);
+    const execution = await runHandler(instanceInput);
 
     expect(execution.getStatus()).toBe('SUCCEEDED');
     expect(execution.getResult()).toEqual({
@@ -176,7 +191,7 @@ describe('auto-start-prevent handler', () => {
       ],
     });
 
-    const { execution } = await runHandler(instanceInput);
+    const execution = await runHandler(instanceInput);
 
     expect(execution.getStatus()).toBe('SUCCEEDED');
     expect(execution.getResult()).toEqual({
@@ -191,7 +206,7 @@ describe('auto-start-prevent handler', () => {
   it('stops an available instance, waits until stopped, and posts Slack', async () => {
     mockInstanceStopFlow();
 
-    const { execution } = await runHandler(instanceInput);
+    const execution = await runHandler(instanceInput);
 
     expect(execution.getStatus()).toBe('SUCCEEDED');
     expect(execution.getResult()).toEqual({
@@ -245,7 +260,7 @@ describe('auto-start-prevent handler', () => {
       });
     rdsMock.on(StopDBClusterCommand).resolves({});
 
-    const { runner, execution } = await runHandler(clusterInput);
+    const execution = await runHandler(clusterInput);
 
     expect(execution.getStatus()).toBe('SUCCEEDED');
     expect(execution.getResult()).toEqual({
@@ -263,10 +278,114 @@ describe('auto-start-prevent handler', () => {
     expect(postMessageMock).toHaveBeenCalledTimes(1);
   });
 
+  it('waits through upgrading and stops once the instance is available', async () => {
+    rdsMock
+      .on(DescribeDBInstancesCommand)
+      .resolvesOnce({
+        DBInstances: [
+          {
+            DBInstanceIdentifier: 'demo-db',
+            DBInstanceStatus: 'upgrading',
+            TagList: [{ Key: 'AutoStartPrevent', Value: 'YES' }],
+          },
+        ],
+      })
+      .resolvesOnce({
+        DBInstances: [
+          {
+            DBInstanceIdentifier: 'demo-db',
+            DBInstanceStatus: 'available',
+            TagList: [{ Key: 'AutoStartPrevent', Value: 'YES' }],
+          },
+        ],
+      })
+      .resolvesOnce({
+        DBInstances: [
+          {
+            DBInstanceIdentifier: 'demo-db',
+            DBInstanceStatus: 'stopping',
+          },
+        ],
+      })
+      .resolves({
+        DBInstances: [
+          {
+            DBInstanceIdentifier: 'demo-db',
+            DBInstanceStatus: 'stopped',
+          },
+        ],
+      });
+    rdsMock.on(StopDBInstanceCommand).resolves({});
+
+    const execution = await runHandler(instanceInput);
+
+    expect(execution.getStatus()).toBe('SUCCEEDED');
+    expect(execution.getResult()).toEqual({
+      action: 'stopped',
+      finalStatus: 'stopped',
+      account: '123456789012',
+      region: 'ap-northeast-1',
+      identifier: 'demo-db',
+    });
+    expect(rdsMock).toHaveReceivedCommandTimes(StopDBInstanceCommand, 1);
+    expect(rdsMock).toHaveReceivedCommandWith(StopDBInstanceCommand, {
+      DBInstanceIdentifier: 'demo-db',
+    });
+    expect(postMessageMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns member-of-cluster no-op without StopDBInstance when the instance has a cluster identifier', async () => {
+    rdsMock.on(DescribeDBInstancesCommand).resolves({
+      DBInstances: [
+        {
+          DBInstanceIdentifier: 'demo-db',
+          DBInstanceStatus: 'available',
+          DBClusterIdentifier: 'demo-cluster',
+          TagList: [{ Key: 'AutoStartPrevent', Value: 'YES' }],
+        },
+      ],
+    });
+
+    const execution = await runHandler(instanceInput);
+
+    expect(execution.getStatus()).toBe('SUCCEEDED');
+    expect(execution.getResult()).toEqual({
+      action: 'no-op',
+      reason: 'member of cluster',
+      status: 'available',
+    });
+    expectNoStopSent();
+    expect(postMessageMock).not.toHaveBeenCalled();
+  });
+
+  it('returns member-of-cluster no-op while the member is still upgrading', async () => {
+    rdsMock.on(DescribeDBInstancesCommand).resolves({
+      DBInstances: [
+        {
+          DBInstanceIdentifier: 'demo-db',
+          DBInstanceStatus: 'upgrading',
+          DBClusterIdentifier: 'demo-cluster',
+          TagList: [{ Key: 'AutoStartPrevent', Value: 'YES' }],
+        },
+      ],
+    });
+
+    const execution = await runHandler(instanceInput);
+
+    expect(execution.getStatus()).toBe('SUCCEEDED');
+    expect(execution.getResult()).toEqual({
+      action: 'no-op',
+      reason: 'member of cluster',
+      status: 'upgrading',
+    });
+    expectNoStopSent();
+    expect(postMessageMock).not.toHaveBeenCalled();
+  });
+
   it('keeps the Slack secret and Slack response out of the durable execution history', async () => {
     mockInstanceStopFlow();
 
-    const { runner, execution } = await runHandler(instanceInput);
+    const execution = await runHandler(instanceInput);
 
     expect(execution.getStatus()).toBe('SUCCEEDED');
     const operationNames = execution.getOperations().map((operation) => operation.getName());
@@ -278,13 +397,13 @@ describe('auto-start-prevent handler', () => {
     expect(history).not.toContain('xoxb-test-token');
     expect(history).not.toContain('C-TEST');
     expect(history).not.toContain('1700000000.000100');
-    expect(getSecretValueMock).toHaveBeenCalledWith('example/slack/secret');
+    expect(getSecretValueMock).toHaveBeenCalledWith('example/slack/secret', { format: 'json' });
   });
 
   it('runs the named durable operations in order', async () => {
     mockInstanceStopFlow();
 
-    const { runner, execution } = await runHandler(instanceInput);
+    const execution = await runHandler(instanceInput);
 
     expect(execution.getStatus()).toBe('SUCCEEDED');
     expect(execution.getOperations().map((operation) => operation.getName())).toEqual([
@@ -303,7 +422,7 @@ describe('auto-start-prevent handler', () => {
   ])('returns tag mismatch no-op with unknown status when the %s describe is empty', async (_kind, input, mockEmptyDescribe) => {
     mockEmptyDescribe();
 
-    const { execution } = await runHandler(input);
+    const execution = await runHandler(input);
 
     expect(execution.getStatus()).toBe('SUCCEEDED');
     expect(execution.getResult()).toEqual({
@@ -327,7 +446,7 @@ describe('auto-start-prevent handler', () => {
       },
     };
 
-    const { execution } = await runHandler(unsupported);
+    const execution = await runHandler(unsupported);
 
     expect(execution.getStatus()).toBe('FAILED');
     expect(execution.getError().errorMessage).toMatch(/Unsupported event/);
@@ -345,7 +464,7 @@ describe('auto-start-prevent handler', () => {
       ],
     });
 
-    const { execution } = await runHandler(instanceInput);
+    const execution = await runHandler(instanceInput);
 
     expect(execution.getStatus()).toBe('FAILED');
     expect(execution.getError().errorMessage).toBe(
@@ -361,9 +480,9 @@ describe('auto-start-prevent handler', () => {
   });
 
   it('fails when Slack secret shape is invalid', async () => {
-    getSecretValueMock.mockResolvedValue('not-json' as unknown as never);
+    getSecretValueMock.mockResolvedValue('not-json');
 
-    const { execution } = await runHandler(instanceInput);
+    const execution = await runHandler(instanceInput);
 
     expect(execution.getStatus()).toBe('FAILED');
     expect(execution.getError().errorMessage).toBe('Slack secret must be JSON with non-empty token and channel.');
@@ -378,7 +497,7 @@ describe('auto-start-prevent handler', () => {
   it('logs the failure term when a non-Error value is thrown', async () => {
     getSecretValueMock.mockRejectedValue('secret fetch failed');
 
-    const { execution } = await runHandler(instanceInput);
+    const execution = await runHandler(instanceInput);
 
     expect(execution.getStatus()).toBe('FAILED');
     expect(consoleErrorSpy).toHaveBeenCalledWith('AutoStartPreventFailed', {
@@ -388,7 +507,7 @@ describe('auto-start-prevent handler', () => {
   });
 
   it('fails when input is not { event, params }', async () => {
-    const { execution } = await runHandler(instanceInput.event);
+    const execution = await runHandler(instanceInput.event);
 
     expect(execution.getStatus()).toBe('FAILED');
     expect(execution.getError().errorMessage).toBe('Invalid input: expected { event, params }.');
@@ -403,7 +522,7 @@ describe('auto-start-prevent handler', () => {
     delete process.env.SLACK_SECRET_NAME;
     mockInstanceStopFlow();
 
-    const { execution } = await runHandler(instanceInput);
+    const execution = await runHandler(instanceInput);
 
     expect(execution.getStatus()).toBe('SUCCEEDED');
     expect(execution.getResult()).toEqual({
