@@ -13,17 +13,18 @@ CDK construct library that stops RDS DB instances and clusters after they are au
 
 - **EventBridge integration** – Listens for RDS DB Instance (RDS-EVENT-0154) and DB Cluster (RDS-EVENT-0153) auto-start events
 - **Handler-side tag filtering** – EventBridge rules match all auto-start events; the Lambda evaluates `TagList` from `rds:DescribeDBInstances` / `rds:DescribeDBClusters`. Tag mismatch is a no-op (no StopDB*, no Slack)
+- **Cluster member instances** – When `DescribeDBInstances` includes `DBClusterIdentifier`, the instance event is a no-op. Aurora and Multi-AZ DB cluster members are stopped from the cluster event
 - **Durable Lambda** – Uses AWS Lambda Durable Execution for a long-running workflow (initial wait, status wait, stop, and post-stop wait) with a 2-hour execution timeout
 - **Least-privilege IAM** – Describe is scoped to account/region `db` / `cluster` ARNs; Stop is further limited by `aws:ResourceTag` matching `tagKey` / `tagValues` (no Resource Groups Tagging API)
-- **Slack notifications** – When `slackSecretName` is set, sends a message when this invocation called `StopDBInstance` / `StopDBCluster` and the resource reached `stopped` (no notification when the secret name is omitted, the resource was already stopped, or tags did not match)
+- **Slack notifications** – When `slackSecretName` is set, sends a message when this invocation called `StopDBInstance` / `StopDBCluster` and the resource reached `stopped` (no notification when the secret name is omitted, the resource was already stopped, tags did not match, or the instance is a cluster member)
 - **Optional rule toggle** – EventBridge rules can be enabled or disabled via `enableRule`
 - **Optional failure detection** – With `failureDetection.enabled`, creates CloudWatch alarms for Lambda errors, throttles, and failed executions, notifying an existing SNS topic when one is passed
 
 ## How it works
 
 1. EventBridge invokes the Durable Lambda with the RDS auto-start event and tag filter parameters (`tagKey`, `tagValues`).
-2. The handler waits **1 minute**, then calls DescribeDB* until the status is `available`, `stopped`, or a terminal status that will not become either by waiting (for example `failed`, `storage-full`, or `incompatible-parameters`). Statuses such as `upgrading`, `rebooting`, `maintenance`, and `storage-optimization` stay in this wait. While the status is still in that wait, the handler waits up to **5 minutes** between describes.
-3. If the resource tag does not match, the handler exits as a **no-op** (no StopDB*, no Slack).
+2. The handler waits **1 minute**, then calls DescribeDB* until the status is `available`, `stopped`, or a terminal status that will not become either by waiting (for example `failed`, `storage-full`, or `incompatible-parameters`). Statuses such as `upgrading`, `rebooting`, `maintenance`, and `storage-optimization` stay in this wait. An instance that belongs to a DB cluster ends this wait as soon as Describe returns `DBClusterIdentifier`. While the status is still in that wait, the handler waits up to **5 minutes** between describes.
+3. If the described DB instance includes `DBClusterIdentifier`, the handler exits as a **no-op** (`member of cluster`) without calling `StopDBInstance`. The cluster event stops the cluster. If the resource tag does not match, the handler also exits as a **no-op** (no StopDB*, no Slack).
 4. If the resource is `available` and tags match, the handler calls StopDB* and waits until `stopped` (again using up to 5-minute intervals while the status is not `stopped` and not terminal). If the status returns to `available` after StopDB*, the execution fails.
 5. If the resource is already `stopped` (for example, stopped by another process), the handler exits without calling StopDB* and without posting to Slack.
 6. When `slackSecretName` is set, Slack is notified only when StopDB* was invoked by this invocation and the resource reached `stopped`. When it is omitted, the handler does not post to Slack.
@@ -216,14 +217,14 @@ See [API.md](./API.md).
 
 ## Notes
 
-- **Aurora / dual events:** An Aurora auto-start can emit both a DB cluster event (`RDS-EVENT-0153`) and DB instance event(s) (`RDS-EVENT-0154`). This package listens for both and may run separate Durable executions. Tag mismatch remains a no-op; if the resource is already `stopped`, the handler does not call StopDB* and does not post to Slack.
+- **Aurora / dual events:** An Aurora auto-start can emit both a DB cluster event (`RDS-EVENT-0153`) and DB instance event(s) (`RDS-EVENT-0154`). This package listens for both and may run separate Durable executions. An instance whose `DescribeDBInstances` result includes `DBClusterIdentifier` is a no-op (`member of cluster`); the cluster event calls `StopDBCluster`. The same applies to Multi-AZ DB cluster members. Tag mismatch remains a no-op; if the resource is already `stopped`, the handler does not call StopDB* and does not post to Slack.
 - **IAM:** RDS Describe is limited to account/region `db` / `cluster` ARNs. Stop requires a matching `aws:ResourceTag` for your `tagKey` / `tagValues`. Slack secret read is granted only when `slackSecretName` is set.
 - **Failure alarms:** A failed durable execution ends the invocation normally, so it does not raise the Lambda `Errors` metric. The `AutoStartPreventFailed` log alarm covers those failures. The log line contains the DB identifier and error message, never the Slack token or channel.
 
 ## Troubleshooting
 
 - **CloudWatch Logs:** The construct creates a dedicated Log Group for the Durable Lambda (JSON logs, 3-month retention). After a successful create, the log group uses `RetainExceptOnCreate` so it remains available for incident review after stack delete or replace.
-- **Nothing stopped / no Slack:** Confirm the resource tag matches `tagKey` / `tagValues`. Mismatch is intentional no-op with no Slack message.
+- **Nothing stopped / no Slack:** Confirm the resource tag matches `tagKey` / `tagValues`. Mismatch is intentional no-op with no Slack message. An instance that belongs to a DB cluster is also a no-op; the cluster event performs the stop.
 - **Stop attempted but Slack missing:** Slack runs only when this invocation called StopDB* and the resource reached `stopped`, and only when `slackSecretName` is set. Already-stopped resources skip Slack.
 - **`AutoStartPreventFailed` alarm:** Search the Lambda log group for `AutoStartPreventFailed` to find the DB identifier and error message of the failed execution.
 - **Secret errors:** Ensure the secret exists before deploy, JSON has non-empty `token` and `channel`, and the name passed as `slackSecretName` matches Secrets Manager.

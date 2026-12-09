@@ -319,6 +319,54 @@ describe('auto-start-prevent handler', () => {
     expect(postMessageMock).toHaveBeenCalledTimes(1);
   });
 
+  it('returns member-of-cluster no-op without StopDBInstance when the instance has a cluster identifier', async () => {
+    rdsMock.on(DescribeDBInstancesCommand).resolves({
+      DBInstances: [
+        {
+          DBInstanceIdentifier: 'demo-db',
+          DBInstanceStatus: 'available',
+          DBClusterIdentifier: 'demo-cluster',
+          TagList: [{ Key: 'AutoStartPrevent', Value: 'YES' }],
+        },
+      ],
+    });
+
+    const { execution } = await runHandler(instanceInput);
+
+    expect(execution.getStatus()).toBe('SUCCEEDED');
+    expect(execution.getResult()).toEqual({
+      action: 'no-op',
+      reason: 'member of cluster',
+      status: 'available',
+    });
+    expectNoStopSent();
+    expect(postMessageMock).not.toHaveBeenCalled();
+  });
+
+  it('returns member-of-cluster no-op while the member is still upgrading', async () => {
+    rdsMock.on(DescribeDBInstancesCommand).resolves({
+      DBInstances: [
+        {
+          DBInstanceIdentifier: 'demo-db',
+          DBInstanceStatus: 'upgrading',
+          DBClusterIdentifier: 'demo-cluster',
+          TagList: [{ Key: 'AutoStartPrevent', Value: 'YES' }],
+        },
+      ],
+    });
+
+    const { execution } = await runHandler(instanceInput);
+
+    expect(execution.getStatus()).toBe('SUCCEEDED');
+    expect(execution.getResult()).toEqual({
+      action: 'no-op',
+      reason: 'member of cluster',
+      status: 'upgrading',
+    });
+    expectNoStopSent();
+    expect(postMessageMock).not.toHaveBeenCalled();
+  });
+
   it('keeps the Slack secret and Slack response out of the durable execution history', async () => {
     mockInstanceStopFlow();
 

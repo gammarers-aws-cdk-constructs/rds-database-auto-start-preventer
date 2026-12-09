@@ -1,8 +1,10 @@
 import {
   buildSlackStopNotification,
   buildStoppedResult,
+  clusterMemberNoOp,
   decideAfterTagMatch,
   isAutoStartPreventInput,
+  isClusterMember,
   isDbClusterAutoStart,
   isDbInstanceAutoStart,
   isSlackSecret,
@@ -153,6 +155,31 @@ describe('auto-start-prevent.predicates', () => {
     });
   });
 
+  describe('isClusterMember / waitStrategyUntilStable', () => {
+    it('stops waiting when the instance belongs to a cluster', () => {
+      const state = {
+        status: 'upgrading',
+        identifier: 'db',
+        dbClusterIdentifier: 'demo-cluster',
+      };
+      expect(isClusterMember(state)).toBe(true);
+      expect(waitStrategyUntilStable(state)).toEqual({ shouldContinue: false });
+    });
+
+    it.each([undefined, ''])('keeps waiting when the cluster identifier is %j', (dbClusterIdentifier) => {
+      const state = {
+        status: 'upgrading',
+        identifier: 'db',
+        dbClusterIdentifier,
+      };
+      expect(isClusterMember(state)).toBe(false);
+      expect(waitStrategyUntilStable(state)).toEqual({
+        shouldContinue: true,
+        delay: { minutes: 5 },
+      });
+    });
+  });
+
   describe('shouldWaitForStatus / waitStrategyUntilStable', () => {
     const waitingStatuses = [
       'starting',
@@ -272,6 +299,14 @@ describe('auto-start-prevent.predicates', () => {
       expect(tagMismatchNoOp('available')).toEqual({
         action: 'no-op',
         reason: 'tag not matched or not found',
+        status: 'available',
+      });
+    });
+
+    it('builds cluster member no-op', () => {
+      expect(clusterMemberNoOp('available')).toEqual({
+        action: 'no-op',
+        reason: 'member of cluster',
         status: 'available',
       });
     });

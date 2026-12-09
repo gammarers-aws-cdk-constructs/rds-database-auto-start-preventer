@@ -12,8 +12,10 @@ import { StrictEnvResolver, StrictEnvType } from 'strict-env-resolver';
 import {
   buildSlackStopNotification,
   buildStoppedResult,
+  clusterMemberNoOp,
   DB_STATUS,
   decideAfterTagMatch,
+  isClusterMember,
   isSlackSecret,
   matchTag,
   normalizeInput,
@@ -51,13 +53,14 @@ const STOP_STEP_NAMES: Record<ResourceKind, string> = {
 
 /**
  * Describes the DB instance or cluster and returns its status, identifier, and tags.
+ * An instance describe also returns `dbClusterIdentifier` when the instance belongs to a cluster.
  * Falls back to `unknown`, the requested identifier, and no tags when the response has no resource.
  *
  * @param kind - Resource type to describe.
  * @param identifier - DB instance or cluster identifier.
  * @returns Wait state including the resource TagList.
  */
-const describeResource = async (kind: ResourceKind, identifier: string): Promise<Required<WaitState>> => {
+const describeResource = async (kind: ResourceKind, identifier: string): Promise<WaitState> => {
   if (kind === 'instance') {
     const res = await rdsClient.send(
       new DescribeDBInstancesCommand({
@@ -69,6 +72,7 @@ const describeResource = async (kind: ResourceKind, identifier: string): Promise
       status: db?.DBInstanceStatus ?? DB_STATUS.UNKNOWN,
       identifier: db?.DBInstanceIdentifier ?? identifier,
       tags: (db?.TagList ?? []) as Tag[],
+      dbClusterIdentifier: db?.DBClusterIdentifier,
     };
   }
 
@@ -112,11 +116,12 @@ const stopResource = async (kind: ResourceKind, identifier: string): Promise<voi
  * Durable Lambda handler for RDS auto-start prevention.
  *
  * Workflow:
- * 1. Wait 1 minute, then wait on DescribeDB* until the status is `available`, `stopped`, or unstoppable.
- * 2. Read tags from the describe response `TagList`; skip when {@link matchTag} returns false.
- * 3. If status is `available`, call StopDB* and wait until `stopped`.
- * 4. If already `stopped` without calling StopDB*, return {@link NoOpResult} (no Slack notification).
- * 5. When `SLACK_SECRET_NAME` is set, post to Slack only after StopDB* was invoked and the resource reached `stopped`. When it is unset, skip Slack.
+ * 1. Wait 1 minute, then wait on DescribeDB* until the status is `available`, `stopped`, or unstoppable. A cluster member ends this wait immediately.
+ * 2. If the instance belongs to a DB cluster, return a member-of-cluster {@link NoOpResult}. StopDBInstance is not called.
+ * 3. Read tags from the describe response `TagList`; skip when {@link matchTag} returns false.
+ * 4. If status is `available`, call StopDB* and wait until `stopped`.
+ * 5. If already `stopped` without calling StopDB*, return {@link NoOpResult} (no Slack notification).
+ * 6. When `SLACK_SECRET_NAME` is set, post to Slack only after StopDB* was invoked and the resource reached `stopped`. When it is unset, skip Slack.
  *
  * Tag matching uses RDS Describe APIs only; Resource Groups Tagging API is not used.
  *
@@ -154,7 +159,7 @@ export const processAutoStartPrevent = async (
   // Initial delay before the first describe (allows RDS to report a stable status).
   await context.wait('initial-delay', { minutes: 1 });
 
-  // Wait until the status is available, stopped, or unstoppable; capture status and TagList.
+  // Wait until the status is available, stopped, or unstoppable, or the instance is a cluster member.
   const firstDescribe = await context.waitForCondition<WaitState>(
     'wait-until-stable',
     async (_state, _ctx) => describeResource(kind, detail.SourceIdentifier),
@@ -166,6 +171,11 @@ export const processAutoStartPrevent = async (
       waitStrategy: waitStrategyUntilStable,
     },
   );
+
+  // Aurora and Multi-AZ DB cluster members cannot be stopped alone. The cluster event stops the cluster.
+  if (isClusterMember(firstDescribe)) {
+    return clusterMemberNoOp(firstDescribe.status);
+  }
 
   // Skip when TagList is missing or does not match tagKey / tagValues.
   if (!matchTag(params, firstDescribe.tags)) {

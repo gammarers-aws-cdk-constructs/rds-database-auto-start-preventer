@@ -65,7 +65,7 @@ export interface AutoStartPreventInput {
  */
 export interface NoOpResult {
   action: 'no-op';
-  reason: 'tag not matched or not found' | 'already stopped';
+  reason: 'tag not matched or not found' | 'already stopped' | 'member of cluster';
   status: string;
 }
 
@@ -98,6 +98,11 @@ export interface WaitState {
   identifier: string;
   /** Tags from the describe response; present on the first wait check only. */
   tags?: Tag[];
+  /**
+   * Cluster identifier from DescribeDBInstances.
+   * Set only for an instance that belongs to an Aurora or Multi-AZ DB cluster.
+   */
+  dbClusterIdentifier?: string;
 }
 
 /** Continue waiting with a delay. */
@@ -295,12 +300,30 @@ export const resolveResourceKind = (
 };
 
 /**
+ * Returns true when the described DB instance belongs to a DB cluster.
+ *
+ * Aurora and Multi-AZ DB cluster members cannot be stopped with StopDBInstance.
+ * The cluster auto-start event stops the cluster.
+ *
+ * @param state - Describe snapshot. `dbClusterIdentifier` is set only for instance describes.
+ * @returns Whether the instance is a cluster member.
+ */
+export const isClusterMember = (state: WaitState): boolean => {
+  const clusterIdentifier = state.dbClusterIdentifier;
+  return clusterIdentifier !== undefined && clusterIdentifier.length > 0;
+};
+
+/**
  * Wait strategy while describing until the status is `available`, `stopped`, or unstoppable.
+ * A cluster member ends the wait immediately so the handler can no-op.
  *
  * @param state - Latest wait state.
  * @returns Continue at {@link WAIT_INTERVAL_MINUTES} while {@link shouldWaitForStatus} is true; otherwise stop.
  */
 export const waitStrategyUntilStable = (state: WaitState): WaitStrategyResult => {
+  if (isClusterMember(state)) {
+    return { shouldContinue: false };
+  }
   if (shouldWaitForStatus(state.status)) {
     return { shouldContinue: true, delay: { minutes: WAIT_INTERVAL_MINUTES } };
   }
@@ -369,6 +392,18 @@ export const decideAfterTagMatch = (state: WaitState): AfterTagMatchDecision => 
 export const tagMismatchNoOp = (status: string): NoOpResult => ({
   action: 'no-op',
   reason: 'tag not matched or not found',
+  status,
+});
+
+/**
+ * Builds the no-op result used when the instance belongs to a DB cluster.
+ *
+ * @param status - Current instance status.
+ * @returns No-op result with the cluster-member reason.
+ */
+export const clusterMemberNoOp = (status: string): NoOpResult => ({
+  action: 'no-op',
+  reason: 'member of cluster',
   status,
 });
 
